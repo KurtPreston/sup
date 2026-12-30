@@ -78,20 +78,24 @@ func checkGit(ctx context.Context, tool manifest.Tool) cache.ToolResult {
 		return res
 	}
 
-	// Verify we are on a named branch (and the configured branch, if specified).
+	// Verify we are on a named branch matching the configured or remote default branch.
 	branch, err := runGit(ctx, tool.Dir, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		res.Status = cache.StatusError
 		res.Detail = firstLine(err.Error())
 		return res
 	}
+	expectedBranch := tool.Branch
+	if expectedBranch == "" {
+		expectedBranch = defaultRemoteBranch(ctx, tool.Dir)
+	}
 	if branch == "HEAD" {
 		res.Status = cache.StatusSkipped
 		res.Detail = "detached HEAD"
 		return res
-	} else if tool.Branch != "" && branch != tool.Branch {
+	} else if expectedBranch != "" && branch != expectedBranch {
 		res.Status = cache.StatusSkipped
-		res.Detail = fmt.Sprintf("on branch %s (expected %s)", branch, tool.Branch)
+		res.Detail = fmt.Sprintf("on branch %s (expected %s)", branch, expectedBranch)
 		return res
 	}
 
@@ -183,6 +187,14 @@ func checkCommand(ctx context.Context, tool manifest.Tool) cache.ToolResult {
 	res.Status = cache.StatusError
 	res.Detail = firstNonEmpty(stderr.String(), stdout.String(), err.Error())
 	return res
+}
+
+func defaultRemoteBranch(ctx context.Context, dir string) string {
+	ref, err := runGit(ctx, dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(ref, "origin/")
 }
 
 func runGit(ctx context.Context, dir string, args ...string) (string, error) {
