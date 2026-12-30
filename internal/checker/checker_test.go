@@ -81,6 +81,40 @@ func TestCheckGitDetectsBehindAndDirty(t *testing.T) {
 	}
 }
 
+func TestCheckGitDetectsNonDefaultBranch(t *testing.T) {
+	bare := filepath.Join(t.TempDir(), "remote.git")
+	local := filepath.Join(t.TempDir(), "local")
+
+	// Set up a bare remote with a default branch and clone it so origin/HEAD is recorded.
+	mustRun(t, "", "git", "init", "--bare", "-b", "trunk", bare)
+	seed := filepath.Join(t.TempDir(), "seed")
+	mustRun(t, "", "git", "clone", bare, seed)
+	configureGitUser(t, seed)
+	writeFile(t, filepath.Join(seed, "a.txt"), "one\n")
+	mustRun(t, seed, "git", "add", "a.txt")
+	mustRun(t, seed, "git", "commit", "-m", "initial")
+	mustRun(t, seed, "git", "push", "-u", "origin", "trunk")
+
+	mustRun(t, "", "git", "clone", bare, local)
+	configureGitUser(t, local)
+	mustRun(t, local, "git", "switch", "-c", "feature")
+	mustRun(t, local, "git", "push", "-u", "origin", "feature")
+
+	// Without an explicit branch in the manifest, sup detects origin/HEAD ("trunk").
+	tool := manifest.Tool{Name: "demo", Type: manifest.TypeGit, Dir: local}
+	res := CheckOne(context.Background(), tool)
+	if res.Status != cache.StatusSkipped || res.Detail != "on branch feature (expected trunk)" {
+		t.Fatalf("expected non-default branch skip, got %+v", res)
+	}
+
+	// An explicit branch in the manifest overrides origin/HEAD.
+	tool.Branch = "feature"
+	res = CheckOne(context.Background(), tool)
+	if res.Status != cache.StatusUpToDate {
+		t.Fatalf("expected up_to_date when explicit branch matches, got %+v", res)
+	}
+}
+
 func configureGitUser(t *testing.T, dir string) {
 	t.Helper()
 	mustRun(t, dir, "git", "config", "user.name", "Test")

@@ -99,6 +99,9 @@ func cmdUpdate(args []string) error {
 		return nil
 	}
 
+	// Surface skipped and errored tools up front so they aren't hidden behind the prompt.
+	printNotes(notes)
+
 	// Let the user select which pending tools to update (all selected by default).
 	selected, err := chooseUpdates(pending, *yes)
 	if err != nil {
@@ -136,7 +139,6 @@ func cmdUpdate(args []string) error {
 		}
 	}
 	_ = store.Save(cache.Snapshot{CheckedAt: time.Now().UTC(), Results: results})
-	printNotes(notes)
 
 	if len(failed) > 0 {
 		return fmt.Errorf("updates failed for: %s", strings.Join(failed, ", "))
